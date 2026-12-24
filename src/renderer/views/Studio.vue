@@ -81,7 +81,7 @@
                 </div>
                 <button v-if="!draft.resource || layout === 'Schema'" type="button" @click="add()">+ Add field</button>
               </div>
-              <field-designer v-if="draft.resource && layout !== 'Schema'" :draft="draft" :models="info.models" :types="types" :layout="layout" @add="add" />
+              <field-designer v-if="draft.resource && layout !== 'Schema'" :draft="draft" :models="info.models" :icons="info.icons" :types="types" :layout="layout" @add="add" />
               <div v-else class="overflow-x-auto">
                 <table class="w-full text-left">
                   <thead class="muted text-xs"><tr><th>Column</th><th>Type</th><th v-if="!draft.existing">Default</th><th>Nullable</th><th>Unique</th><th></th></tr></thead>
@@ -124,7 +124,6 @@
                       <option v-for="(p,i) in info.panels" :key="i" :value="i">{{ p.id }} · {{ p.path }}</option>
                     </select>
                   </label>
-                  <label>Navigation group <input v-model="draft.group" placeholder="Optional" /></label>
                   <label>Record title
                     <select v-model="draft.title">
                       <option value="">Automatic</option>
@@ -138,6 +137,31 @@
                     </select>
                   </label>
                   <label><input type="checkbox" v-model="draft.view" /> Include view action</label>
+                </div>
+                <div v-if="draft.resource" class="navigation">
+                  <div>
+                    <h3 class="font-semibold">Sidebar appearance</h3>
+                    <p class="muted mt-1">Use the same group name to put resources together. Lower numbers appear first.</p>
+                    <div class="settings">
+                      <label>Navigation group
+                        <input list="resource-groups" v-model.trim="draft.group" placeholder="e.g. Competition" />
+                        <datalist id="resource-groups"><option v-for="g in info.panels[draft.panel].groups" :key="g" :value="g"></option></datalist>
+                      </label>
+                      <label>Menu label<input v-model="draft.navigationLabel" placeholder="Automatic" /></label>
+                      <label>Order<input type="number" v-model="draft.sort" step="1" placeholder="Automatic" /></label>
+                    </div>
+                    <icon-picker v-if="info.icons" v-model="draft.icon" :icons="info.icons" />
+                    <p class="muted mt-2" v-else>Outline icons are unavailable in this project.</p>
+                  </div>
+                  <div class="sidebar">
+                    <div class="muted text-xs uppercase tracking-widest">Sidebar preview</div>
+                    <strong v-if="draft.group" class="block mt-5">{{ draft.group }}</strong>
+                    <div class="entry">
+                      <img v-if="draft.icon" :src="info.icons[draft.icon]" alt="" />
+                      {{ draft.navigationLabel.trim() || draft.name || 'Resource' }}
+                    </div>
+                    <p v-if="!draft.navigationLabel.trim()" class="mt-2 muted">Filament will generate the plural label.</p>
+                  </div>
                 </div>
                 <p v-if="draft.resource" class="muted mt-3">Review model policies before deploying. Filament may allow access when no policy exists.</p>
               </template>
@@ -153,11 +177,12 @@
 <script>
 import { mapState } from "vuex";
 import FieldDesigner from "@/components/FieldDesigner.vue";
+import IconPicker from "@/components/IconPicker.vue";
 import RelationshipDesigner from "@/components/RelationshipDesigner.vue";
 
 export default {
   name: "Studio",
-  components: { FieldDesigner, RelationshipDesigner },
+  components: { FieldDesigner, RelationshipDesigner, IconPicker },
   data() {
     return {
       info: null, busy: false, error: "", draft: {}, preview: null, created: [], migration: null, outcome: null, layout: "Form",
@@ -213,7 +238,7 @@ export default {
     reset(existing) {
       this.error = "";
       this.layout = "Form";
-      this.draft = { existing, name: "", soft: false, fields: [], relationships: [], resource: !!this.info.panels.length, panel: 0, group: "", view: true, title: "", separate: false };
+      this.draft = { existing, name: "", soft: false, fields: [], relationships: [], resource: !!this.info.panels.length, panel: 0, group: "", icon: "", navigationLabel: "", sort: "", view: true, title: "", separate: false };
       if (!existing) this.add();
     },
     add(name = "", type = "string") {
@@ -232,6 +257,12 @@ export default {
     },
     review() {
       if (this.reservedMatch) return;
+      if (this.draft.resource && this.draft.fields.some(f => f.section && !f.section.name.trim())) {
+        this.error = "Give each section a title in the Form view or remove the section.";
+        this.layout = "Form";
+        this.$el.scrollTop = 0;
+        return;
+      }
       if (this.draft.fields.some(f => !/^[a-z][a-z0-9_]{0,62}$/.test(f.name) || (f.type === "foreignId" && !f.target))) {
         this.layout = "Schema";
         this.error = "Check the column names and related models in Schema. Every field needs a valid name.";
@@ -264,6 +295,14 @@ export default {
 .studio { --line:#d8dfe7; --panel:white; --muted:#526179; --accent:#195dbf; background:#f4f6fa; color:#182537; font-size:14px; }
 .dark .studio { --line:#404d63; --panel:#202b3e; --muted:#bcc9df; --accent:#92c5ff; background:#151d2b; color:#edf3ff; color-scheme:dark; }
 main { max-width:1250px; }
+.navigation { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); display:grid; grid-template-columns:2fr 1fr; gap:20px; align-items:start; }
+.settings { display:grid; grid-template-columns:2fr 2fr 1fr; gap:10px; margin:14px 0; }
+.settings input { display:block; width:100%; margin-top:5px; }
+.sidebar { padding:18px; border-radius:10px; border:1px solid var(--line); overflow-wrap:anywhere; }
+.entry { display:flex; gap:10px; align-items:center; margin-top:10px; padding:10px; color:var(--accent); border-radius:7px; background:color-mix(in srgb,var(--accent) 10%,var(--panel)); font-weight:600; }
+.entry img { width:21px; height:21px; }
+.dark .entry img { filter:invert(1); }
+@media(max-width:850px) { .navigation,.settings { grid-template-columns:1fr; } }
 section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
 h2 { font-size:17px; font-weight:600; }
 .muted { color:var(--muted); font-size:13px; }

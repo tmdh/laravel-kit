@@ -2,6 +2,7 @@
 
 use Composer\InstalledVersions;
 use Filament\Facades\Filament;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -12,6 +13,13 @@ function ensureStudio($condition, string $message): void
     }
 }
 
+function studioIcon(string $name): string
+{
+    $icon = Heroicon::tryFrom($name);
+    ensureStudio($icon && str_starts_with($name, 'o-'), 'Choose an available outline icon.');
+    return '\\Filament\\Support\\Icons\\Heroicon::' . $icon->name;
+}
+
 function studioInfo($app): array
 {
     $version = InstalledVersions::isInstalled('filament/filament')
@@ -20,12 +28,17 @@ function studioInfo($app): array
     $resources = [];
     if (preg_match('/^v?[45]\./', $version ?? '') && $app->bound('filament')) {
         foreach (Filament::getPanels() as $panel) {
+            $groups = [];
+            foreach ($panel->getResources() as $resource) {
+                $group = (new ReflectionClass($resource))->getDefaultProperties()['navigationGroup'] ?? null;
+                if (is_string($group) && $group !== '') $groups[] = $group;
+            }
             foreach ($panel->getResourceDirectories() as $i => $dir) {
                 $path = str_replace('\\', '/', $dir);
                 $root = str_replace('\\', '/', base_path()) . '/';
                 if (str_starts_with($path, $root . 'app/')) {
                     $panels[] = ['id' => $panel->getId(), 'path' => substr($path, strlen($root)),
-                        'namespace' => $panel->getResourceNamespaces()[$i]];
+                        'namespace' => $panel->getResourceNamespaces()[$i], 'groups' => array_values(array_unique($groups))];
                 }
             }
             $resources = array_merge($resources, $panel->getResources());
@@ -271,6 +284,23 @@ function studioFiles(array $data, array $info): array
         $cast = ['date' => 'date', 'dateTime' => 'datetime', 'decimal' => 'decimal:2', 'json' => 'array', 'boolean' => 'boolean', 'integer' => 'integer'][$type] ?? null;
         if ($cast) $casts[] = "        '$key' => '$cast',";
     }
+    if ($data['resource']) {
+        // Wrap from the last heading backwards so earlier field indexes stay valid.
+        $end = count($inputs);
+        for ($i = $end - 1; $i >= 0; $i--) {
+            $section = $data['fields'][$i]['section'] ?? null;
+            if (!$section) continue;
+            $heading = trim($section['name']);
+            ensureStudio($heading !== '', 'Give each form section a title.');
+            $component = '            \Filament\Schemas\Components\Section::make(' . var_export($heading, true) . ')';
+            if (!empty($section['icon'])) $component .= "\n                ->icon(" . studioIcon($section['icon']) . ')';
+            if (!empty($section['collapsible'])) $component .= "\n                ->collapsible()";
+            $children = array_slice($inputs, $i, $end - $i);
+            $component .= "\n                ->columns(2)->columnSpanFull()->schema([\n        " . implode("\n        ", $children) . "\n                ]),";
+            array_splice($inputs, $i, $end - $i, [$component]);
+            $end = $i;
+        }
+    }
     $inputs = array_merge($inputs, $linkInputs);
     $cells = array_merge($cells, $linkCells);
     if (!$existing) {
@@ -331,6 +361,17 @@ PHP;
         $resource = "{$short}Resource";
         ensureStudio(!class_exists("$ns\\$resource") && !class_exists($panel['namespace'] . "\\$resource"), 'This resource already exists.');
         $group = var_export(trim($data['group']) ?: null, true);
+        $navigation = '';
+        if (!empty($data['icon'])) {
+            $navigation .= "\n    protected static string|\\BackedEnum|null \$navigationIcon = " . studioIcon($data['icon']) . ';';
+        }
+        $label = trim($data['navigationLabel'] ?? '');
+        if ($label !== '') $navigation .= "\n    protected static ?string \$navigationLabel = " . var_export($label, true) . ';';
+        if (($data['sort'] ?? '') !== '') {
+            $sort = filter_var($data['sort'], FILTER_VALIDATE_INT);
+            ensureStudio($sort !== false, 'Enter a whole number for sidebar order.');
+            $navigation .= "\n    protected static ?int \$navigationSort = $sort;";
+        }
         $form = implode("\n", $inputs);
         $list = implode("\n", $cells ?: ["                TextColumn::make('id'),"]);
         $view = $data['view'] ? 'ViewAction::make(), ' : '';
@@ -384,7 +425,7 @@ use Filament\Tables\Table;
 class $resource extends Resource
 {
     protected static ?string \$model = \\{$model}::class;
-    protected static string|\UnitEnum|null \$navigationGroup = $group;
+    protected static string|\UnitEnum|null \$navigationGroup = $group;$navigation
     protected static ?string \$recordTitleAttribute = $title;
 
     public static function form(Schema \$schema): Schema
@@ -450,6 +491,14 @@ try {
         }
     } elseif (isset($request['draft'])) {
         $result = studioFiles($request['draft'], $info);
+    } elseif ($info['panels'] && InstalledVersions::isInstalled('blade-ui-kit/blade-heroicons')) {
+        $directory = InstalledVersions::getInstallPath('blade-ui-kit/blade-heroicons') . '/resources/svg';
+        foreach (glob("$directory/o-*.svg") ?: [] as $path) {
+            $key = basename($path, '.svg');
+            if (Heroicon::tryFrom($key)) {
+                $result['icons'][$key] = 'data:image/svg+xml;base64,' . base64_encode(file_get_contents($path));
+            }
+        }
     }
     echo json_encode($result, JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {

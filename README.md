@@ -106,6 +106,12 @@ Open a trusted Laravel project with Composer dependencies installed, then select
 5. Choose **Preview PHP** and review the files. **Create files** writes new files only.
 6. If Studio created a migration, check the project's database settings. Choose **Run migration** on the success screen and confirm to apply just that file. Cancel leaves the files in place. Other pending migrations are skipped, so any tables this migration depends on must already exist. Studio shows the Artisan output and never uses `--force`.
 
+### Resource appearance
+
+In **Form**, select the first field of a group and click **Start section here**. Give the section a title, choose an icon and optionally enable collapsing. It includes all following fields up to the next heading. Moving or removing the first field moves or removes its heading. Relationship controls appear after the field sections.
+
+Under **Filament resource → Sidebar appearance**, set a menu label, navigation group and sort order. For example, group Wrestlers and Championships under Competition and give Championships the trophy icon. The picker searches outline Heroicons installed in the project. Studio suggests group names declared as strings on the selected panel's existing resources. These settings apply to newly generated resources.
+
 ### Choosing a relationship
 
 Open **Show me examples** in step 3 for a quick guide. Try a new Product with an existing Category. If a product can be in one category and a category can contain several products, choose **At most one** and **Several**, in that order. Studio recommends `belongsTo` and supplies `category_id`. Choose a readable field such as `title` if available. You can preview the PHP and go back without creating files.

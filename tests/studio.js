@@ -30,6 +30,7 @@ return \\Illuminate\\Foundation\\Application::configure(basePath: getcwd())->wit
   assert.deepEqual(info.relationships.Category, [{method:"products",kind:"hasMany"}]);
   assert.deepEqual(run({inspect:"Category"}), [{name:"title",type:"string"}]);
   assert.equal(info.panels[0]?.id, "admin");
+  assert.match(info.icons["o-trophy"], /^data:image\/svg\+xml;base64,/);
   const fields = ["string","decimal","boolean","foreignId"].map((type,i)=>({type,name:["sku","price","active","category_id"][i],target:"Category",nullable:false,unique:i===0}));
   fields[1].default = "0.00";
   fields[2].default = "0";
@@ -42,11 +43,17 @@ return \\Illuminate\\Foundation\\Application::configure(basePath: getcwd())->wit
   assert.match(wrestling["app/Models/WrestlingMatch.php"], /class WrestlingMatch extends/);
   assert.ok(wrestling["app/Filament/Resources/WrestlingMatches/WrestlingMatchResource.php"]);
   for (const invalid of [{name:"../Product"},{fields:[fields[0],fields[0]]},{fields:[{...fields[0],type:"bad"}]}]) assert.throws(()=>run({draft:{...draft,...invalid}}));
-  const files = run({draft});
+  fields[0].section = {name:"Item's details",icon:"o-cube",collapsible:true};
+  fields[2].section = {name:"Availability"};
+  assert.throws(() => run({draft:{...draft, icon:"not-an-icon"}}), /available outline icon/);
+  const files = run({draft:{...draft, icon:"o-trophy", navigationLabel:"Shop items", sort:3}});
   assert.equal(Object.keys(run({draft:{...draft,resource:false}})).length,2);
   assert.equal(Object.keys(files).length,4);
   assert.match(files["app/Models/Product.php"], /belongsTo/);
   const resource = files["app/Filament/Resources/Products/ProductResource.php"];
+  assert.ok(resource.includes("Heroicon::OutlinedCube)") && resource.includes("->collapsible()"));
+  assert.equal(resource.split("Section::make(").length, 3);
+  assert.ok(resource.indexOf("TextInput::make('price')") < resource.indexOf("Section::make('Availability')"));
   assert.ok(resource.includes("->label('Stock code')->columnSpanFull()"));
   assert.ok(resource.includes("TextColumn::make('sku')->label('Stock code')->sortable(),"));
   assert.ok(resource.includes("TextColumn::make('price'),"));
@@ -57,6 +64,7 @@ return \\Illuminate\\Foundation\\Application::configure(basePath: getcwd())->wit
   assert.throws(()=>createFiles(root,files));
   assert.throws(()=>run({draft}));
   const fresh = run({});
+  assert.ok(fresh.panels[0].groups.includes("Shop's"));
   assert.ok(fresh.resources.some(r=>r.endsWith("ProductResource")));
   assert.ok(fresh.migrations.includes("products"));
   assert.equal(fresh.tables.Product, "products");
@@ -88,6 +96,11 @@ return \\Illuminate\\Foundation\\Application::configure(basePath: getcwd())->wit
     require 'vendor/autoload.php';
     $app = require 'bootstrap/app.php';
     $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+    $resource = Fixture\\Filament\\Resources\\Products\\ProductResource::class;
+    if ($resource::getNavigationLabel() !== 'Shop items' || $resource::getNavigationSort() !== 3 ||
+        $resource::getNavigationIcon() !== Filament\\Support\\Icons\\Heroicon::OutlinedTrophy) exit(6);
+    $form = $resource::form(Filament\\Schemas\\Schema::make());
+    if (count($form->getComponents()) !== 2 || !$form->getComponents()[0]->isCollapsible()) exit(7);
     config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:']);
     app('db')->purge('sqlite');
     Illuminate\\Support\\Facades\\Schema::clearResolvedInstances();

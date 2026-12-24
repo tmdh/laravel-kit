@@ -12,14 +12,23 @@
         <div class="paper">
           <small v-if="draft.group">{{ draft.group }} /</small>
           <h3>{{ layout === 'Form' ? 'Create ' : '' }}{{ draft.name || 'Record' }}</h3>
-          <div v-if="layout === 'Form'" class="grid-form">
-            <button type="button" v-for="(f,i) in fields" :key="i" class="tile" :class="{ wide:f.wide, over:over === i }"
-              :aria-pressed="i === index" draggable="true" @click="selected = i" @dragstart="start($event, i)" @dragend="clear"
-              @dragover.prevent.stop="over = i" @drop.prevent.stop="drop(i)">
-              <span class="caption"><span>{{ label(f) }}<b v-if="!f.nullable && f.type !== 'boolean'"> *</b></span><span aria-hidden="true">⠿</span></span>
-              <span v-if="f.type === 'boolean'" class="toggle" :class="{ on:f.default === '1' }"></span>
-              <span v-else class="mock" :class="{ tall:f.type === 'text' }">{{ f.default || hint(f) }}</span>
-            </button>
+          <div v-if="layout === 'Form'">
+            <div v-for="block in blocks" :key="block.start" class="grid-form" :class="{ grouped: block.section }">
+              <div v-if="block.section" class="section-heading wide">
+                <img v-if="block.section.icon" :src="icons[block.section.icon]" alt="" />
+                <button type="button" @click="selected = block.start">{{ block.section.name || 'Untitled section' }}</button>
+                <button v-if="block.section.collapsible" type="button" class="ml-auto" :aria-expanded="!block.section.closed" @click="block.section.closed = !block.section.closed">{{ block.section.closed ? 'Expand' : 'Collapse' }}</button>
+              </div>
+              <template v-if="!block.section?.closed">
+                <button v-for="{f,i} in block.items" :key="i" type="button" class="tile" :class="{ wide:f.wide, over:over === i }"
+                  :aria-pressed="i === index" draggable="true" @click="selected = i" @dragstart="start($event, i)" @dragend="clear"
+                  @dragover.prevent.stop="over = i" @drop.prevent.stop="drop(i)">
+                  <span class="caption"><span>{{ label(f) }}<b v-if="!f.nullable && f.type !== 'boolean'"> *</b></span><span aria-hidden="true">⠿</span></span>
+                  <span v-if="f.type === 'boolean'" class="toggle" :class="{ on:f.default === '1' }"></span>
+                  <span v-else class="mock" :class="{ tall:f.type === 'text' }">{{ f.default || hint(f) }}</span>
+                </button>
+              </template>
+            </div>
           </div>
           <div v-else class="data">
             <table>
@@ -72,6 +81,16 @@
             <label v-if="field.inTable && ['string','text'].includes(field.type)"><input type="checkbox" v-model="field.search" /> Searchable</label>
           </template>
         </div>
+        <div v-if="layout === 'Form'" class="section-controls">
+          <button v-if="!field.section" type="button" @click="field.section = {name:'',icon:'',collapsible:false}">+ Start section here</button>
+          <template v-else>
+            <label>Section title<input v-model="field.section.name" required placeholder="e.g. Match details" /></label>
+            <icon-picker v-if="icons" :icons="icons" v-model="field.section.icon" />
+            <label class="block my-2"><input type="checkbox" v-model="field.section.collapsible" @change="field.section.closed = false" /> Allow collapsing</label>
+            <button type="button" @click="field.section = null">Remove heading</button>
+          </template>
+          <p class="note mt-2">A section groups this field and the fields below it until the next heading. The heading moves with this field.</p>
+        </div>
         <button type="button" class="remove" @click="fields.splice(index,1); selected = index">Remove field</button>
       </aside>
     </div>
@@ -79,8 +98,10 @@
 </template>
 
 <script>
+import IconPicker from "@/components/IconPicker.vue";
 export default {
-  props: ["draft","models","types","layout"],
+  components: { IconPicker },
+  props: ["draft","models","types","layout","icons"],
   emits: ["add"],
   data() {
     return {
@@ -90,6 +111,14 @@ export default {
   },
   computed: {
     fields() { return this.draft.fields; },
+    blocks() {
+      const blocks = [];
+      this.fields.forEach((field, i) => {
+        if (!i || field.section) blocks.push({ start:i, section:field.section, items:[] });
+        blocks[blocks.length-1].items.push({ f:field, i });
+      });
+      return blocks;
+    },
     available() { return !this.draft.existing && this.models.length ? [...this.types,"foreignId"] : this.types; },
     index() { return Math.max(0, Math.min(this.selected, this.fields.length-1)); },
     field() { return this.fields[this.index]; },
@@ -146,6 +175,13 @@ h3 { font-size:20px; font-weight:650; margin-bottom:14px; }
 .tile[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 6%,var(--panel)); }
 .tile.over { outline:2px dashed var(--accent); }
 .wide { grid-column:1/-1; }
+.grouped { padding:10px; border:1px solid var(--line); border-radius:10px; margin:12px 0; }
+.section-heading { display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--line); padding-bottom:8px; }
+.section-heading img { width:21px; height:21px; }
+.dark .section-heading img { filter:invert(1); }
+.section-heading button { border:0; font-weight:600; color:var(--accent); overflow-wrap:anywhere; }
+.section-controls { padding:12px 0; border-top:1px solid var(--line); }
+.section-controls input:not([type=checkbox]) { display:block; width:100%; margin-top:5px; }
 .caption { font-weight:600; margin-bottom:6px; }
 .caption b,.off { color:#e25555; }
 .mock { display:block; color:var(--muted); min-height:35px; }
