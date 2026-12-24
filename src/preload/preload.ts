@@ -2,6 +2,7 @@ import { ipcRenderer } from "electron";
 import { ConnectionFactoryOptions, ConnectionOpenProjectResponse } from "../shared/types";
 
 window.kit = {
+  studio: (request) => ipcRenderer.invoke("studio", request),
   dialogPhpNotFound,
   dialogError,
   dialogFolder,

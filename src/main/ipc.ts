@@ -1,4 +1,7 @@
 import { exec } from "child_process";
+import { join } from "path";
+import { randomUUID } from "crypto";
+import { checkTargets, createFiles, migrationArgs } from "./studio.js";
 import { ipcMain, dialog, shell } from "electron";
 import kill from "tree-kill";
 import which from "which";
@@ -17,6 +20,50 @@ function getActiveConnection(): Connection {
 }
 
 export default async function () {
+  let preview: { connection: Connection; id: string; files: Record<string, string> } | undefined;
+  let pending: { connection: Connection; id: string; file: string; code: string } | undefined;
+  ipcMain.handle("studio", async (_, { dir, draft, inspect, save, migrate }) => {
+    const connection = getActiveConnection();
+    if (dir !== connection.dir) throw Error("Project changed. Reopen Studio.");
+    if (migrate) {
+      const job = pending;
+      if (!job || job.connection !== connection || job.id !== migrate) throw Error("This migration is no longer available.");
+      const { response } = await dialog.showMessageBox({
+        type: "warning", title: "Run migration", buttons: ["Cancel", "Run migration"], defaultId: 0, cancelId: 0,
+        message: "Apply this migration to the project's configured database?",
+        detail: dir + "\n\n" + job.file + "\n\nCheck your database settings first. This can change existing tables."
+      });
+      if (response !== 1) return null;
+      if (pending !== job || activeConnection !== connection) throw Error("Project or migration changed. Request cancelled.");
+      const args = migrationArgs(dir, job.file, job.code);
+      pending = undefined;
+      const result = await execa(connection.php, args, { cwd: dir, all: true, reject: false });
+      return { failed: result.failed, output: result.all?.trim() || (result.failed ? result.shortMessage : "") };
+    }
+    if (save) {
+      if (preview?.connection !== connection || preview.id !== save) throw Error("Preview expired. Preview again.");
+      const { files } = preview;
+      preview = undefined;
+      const created = createFiles(dir, files);
+      const file = Object.keys(files).find(name => name.startsWith("database/migrations/"));
+      pending = file ? { connection, id: save, file, code: files[file] } : undefined;
+      return { created, file };
+    }
+    const result = await execa(connection.php, [join(__dirname, "studio.php")], {
+      cwd: dir, input: JSON.stringify({ draft, inspect }), reject: false
+    });
+    if (result.failed) throw Error(result.stderr || "Studio could not load the Laravel project.");
+    const data = JSON.parse(result.stdout);
+    if (!draft) return data;
+    checkTargets(dir, data);
+    for (const [file, code] of Object.entries<string>(data)) {
+      const lint = await execa(connection.php, ["-l"], { cwd: dir, input: code, reject: false });
+      if (lint.failed) throw Error(file + " " + (lint.stderr || lint.stdout));
+    }
+    const id = randomUUID();
+    preview = { connection, id, files: data };
+    return { id, files: data };
+  });
   ipcMain.on("killSync", (e, pid) => {
     killSync(pid, "SIGKILL");
   });

@@ -24,6 +24,7 @@ declare global {
   }
 
   interface ElectronInterface {
+    studio(request: object): Promise<any>;
     dialogPhpNotFound(): void;
     dialogError(message: string): void;
     dialogFolder(): Promise<any>;

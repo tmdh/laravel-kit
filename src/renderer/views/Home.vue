@@ -25,10 +25,14 @@
   </div>
   <div v-else class="h-full bg-white-100 flex-1 p-5 text-gray-600 flex justify-center items-center dark:bg-d-blue-500 dark:text-white">
     <div class="text-center">
-      <h1 class="text-3xl font-semibold">Build something amazing!</h1>
-      <kit-button class="mt-10" @clicked="changeTab('Artisan')">Go to Artisan</kit-button>
-      <p class="italic text-lg mt-8">or</p>
-      <kit-button class="mt-10" @clicked="changeTab('Tinker')">Start Tinkering</kit-button>
+      <h1 class="text-3xl font-semibold">{{ name }}</h1>
+      <p class="mt-2 text-sm select-text">{{ dir }}</p>
+      <button class="mt-8 block rounded-xl border p-6 text-left hover:border-blue" @click="changeTab('Studio')">
+        <span class="text-xl font-semibold">Open Studio →</span>
+        <span class="block mt-1">Design models, migrations and Filament resources</span>
+      </button>
+      <kit-button class="mt-6 mr-2" @clicked="changeTab('Artisan')">Go to Artisan</kit-button>
+      <kit-button class="mt-6" @clicked="changeTab('Tinker')">Start Tinkering</kit-button>
     </div>
   </div>
 </template>

@@ -95,6 +95,40 @@ Only AppImage format is available for other Linux distributions. Download it fro
 | ![](screenshots/artisan-light.jpg) | ![](screenshots/artisan-dark.jpg) |
 | ![](screenshots/tinker-light.jpg)  | ![](screenshots/tinker-dark.jpg)  |
 
+## Studio
+
+Open a trusted Laravel project with Composer dependencies installed, then select **Studio**. Studio boots the project with the configured PHP CLI. Refresh the project to rescan models and panels. Refreshing or leaving the tab discards the current draft.
+
+1. Choose **New model** to create an Eloquent model and migration. Use **Existing model** to build a resource without changing the model. Check suggested fillable fields and casts against your schema.
+2. Add fields and select types. When generating a resource, use **Form** to drag fields into order or move them with the arrow buttons. Use **Table** to preview sample rows and customize column visibility, search and sorting. **Schema** shows all fields. These views share one field order.
+3. Choose **Add relationship** for each related model. For a new model, choose the other model and answer the two questions about how many records can connect in each direction. For an existing model, select a detected method and its related model.
+4. Optionally choose a Filament panel, record title and dialog or separate-page layout. Review authorization policies and fields before exposing a resource.
+5. Choose **Preview PHP** and review the files. **Create files** writes new files only.
+6. If Studio created a migration, check the project's database settings. Choose **Run migration** on the success screen and confirm to apply just that file. Cancel leaves the files in place. Other pending migrations are skipped, so any tables this migration depends on must already exist. Studio shows the Artisan output and never uses `--force`.
+
+### Choosing a relationship
+
+Open **Show me examples** in step 3 for a quick guide. Try a new Product with an existing Category. If a product can be in one category and a category can contain several products, choose **At most one** and **Several**, in that order. Studio recommends `belongsTo` and supplies `category_id`. Choose a readable field such as `title` if available. You can preview the PHP and go back without creating files.
+
+![Studio relationship helper](screenshots/studio-relationships.png)
+
+Start with the record you are editing. For example, an author has many posts and a post belongs to an author. Both use the same `posts.author_id` column.
+
+| Current model | Relationship | Related model | Database | Generated Filament UI |
+| --- | --- | --- | --- | --- |
+| Post | belongsTo | Author | posts.author_id | Single select and related value |
+| Author | hasMany | Post | posts.author_id | Count and optional repeater |
+| User | hasOne | Profile | Unique profiles.user_id | Related value and optional section |
+| Post | belongsToMany | Tag | post_tag with post_id and tag_id | Multi-select and count |
+
+For a new model, Studio creates the method on that model only. Use related models with integer IDs. Leave the method and key blank for Laravel conventions. For `belongsTo`, remove any duplicate ID field from **Fields**. The relationship supplies the key. Enter a real column such as `name` for human-readable options. For `hasOne`, `hasMany` and `belongsToMany`, check the migration option only if the child column or conventional pivot table still needs to be created. Rolling back drops that column or table and its data.
+
+For an existing model, choose a public method with a declared Eloquent relationship return type and matching target. Studio creates only new resource files. Inline editing supports one fillable text field. Ensure other required columns have defaults and review authorization and tenant scopes before deployment. Generated repeaters disable deletion. See [Eloquent relationships](https://laravel.com/docs/13.x/eloquent-relationships) and [Filament relationships](https://filamentphp.com/docs/5.x/resources/managing-relationships).
+
+Studio targets conventional `app/Models` and `database/migrations` directories. Resources require Filament 4 or 5 with panel resource discovery under `app/`. Field suggestions use model metadata and do not inspect database constraints. The integration test uses Laravel 13 and Filament 5.
+
+Run `node tests/studio.js <vendor-directory>` with PHP CLI, PDO SQLite and a trusted Laravel 13 / Filament 5 vendor directory. The test builds a temporary app and uses both in-memory and temporary SQLite databases.
+
 ## Development
 
 Laravel Kit is made with [Electron](https://electronjs.org), [Vue.js 3](https://vuejs.org), [Tailwind CSS](https://tailwindcss.com) and [Vite](https://vitejs.dev).
